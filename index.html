@@ -1,0 +1,995 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>VYROX_x.e // Cyber-Terminal Simulation v2.4</title>
+<style>
+:root {
+  --bg-color: #020502;
+  --panel-bg: #040a04;
+  --green-bright: #39ff14;
+  --green-mid: #1eb800;
+  --green-dim: #145d12;
+  --green-muted: #5e8f59;
+  --amber-warn: #d4ff62;
+  --cyan-accent: #52ffea;
+  --alert-red: #ff3b3b;
+}
+
+* {
+  box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--green-dim) #000;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #000;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--green-dim);
+}
+
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--bg-color);
+  color: var(--green-bright);
+  font-family: Consolas, "Lucida Console", "Courier New", monospace;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+body {
+  padding: env(safe-area-inset-top) 12px env(safe-area-inset-bottom);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+/* CRT Scanlines & Vignette Overlay */
+.crt-scanlines {
+  position: fixed;
+  inset: 0;
+  background: linear-gradient(
+    rgba(18, 16, 16, 0) 50%, 
+    rgba(0, 0, 0, 0.38) 50%
+  ), linear-gradient(
+    90deg,
+    rgba(255, 0, 0, 0.02),
+    rgba(0, 255, 0, 0.01),
+    rgba(0, 0, 255, 0.02)
+  );
+  background-size: 100% 3px, 6px 100%;
+  pointer-events: none;
+  z-index: 50;
+}
+
+.crt-vignette {
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(circle at center, transparent 62%, rgba(0, 0, 0, 0.78) 100%);
+  pointer-events: none;
+  z-index: 51;
+}
+
+#screen {
+  height: 100%;
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid #0e380d;
+  border-right: 1px solid #0e380d;
+  background: var(--panel-bg);
+  box-shadow: 0 0 30px rgba(28, 255, 0, 0.06);
+  position: relative;
+  z-index: 2;
+}
+
+/* Header & Telemetry Bar */
+header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--green-dim);
+  padding: 10px 14px;
+  background: #030803;
+  font-size: 12px;
+  letter-spacing: 1px;
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--green-bright);
+  box-shadow: 0 0 8px var(--green-bright);
+  animation: pulseDot 1.6s infinite alternate;
+}
+
+.status-dot.paused {
+  background: var(--amber-warn);
+  box-shadow: 0 0 6px var(--amber-warn);
+  animation: none;
+}
+
+@keyframes pulseDot {
+  from { opacity: 0.4; }
+  to { opacity: 1; }
+}
+
+.brand {
+  font-weight: bold;
+  font-size: 13px;
+  text-shadow: 0 0 8px var(--green-bright);
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pill {
+  border: 1px solid #1f6b18;
+  background: #021202;
+  padding: 3px 8px;
+  color: #8aff7b;
+  font-size: 10px;
+  letter-spacing: 0.8px;
+}
+
+.sub-bar {
+  display: flex;
+  justify-content: space-between;
+  padding: 5px 14px;
+  border-bottom: 1px solid #0d3b0c;
+  font-size: 11px;
+  color: var(--green-muted);
+  background: #020602;
+}
+
+/* Terminal Console Output */
+#console {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 16px 28px;
+  font-size: clamp(12px, 2.3vw, 14.5px);
+  line-height: 1.55;
+  text-shadow: 0 0 5px rgba(28, 255, 0, 0.65);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  scroll-behavior: auto;
+}
+
+.line {
+  min-height: 1.45em;
+  margin-bottom: 2px;
+}
+
+.muted {
+  color: var(--green-muted);
+  text-shadow: none;
+}
+
+.warn {
+  color: var(--amber-warn);
+  text-shadow: 0 0 6px rgba(212, 255, 98, 0.5);
+}
+
+.accent {
+  color: var(--cyan-accent);
+  text-shadow: 0 0 6px rgba(82, 255, 234, 0.5);
+}
+
+.danger {
+  color: var(--alert-red);
+  text-shadow: 0 0 8px rgba(255, 59, 59, 0.7);
+  font-weight: bold;
+}
+
+.bold {
+  font-weight: bold;
+}
+
+.ascii-art {
+  font-size: clamp(7px, 1.5vw, 12px);
+  line-height: 1.15;
+  color: var(--green-bright);
+  text-shadow: 0 0 8px var(--green-bright);
+  margin: 6px 0 10px;
+}
+
+.progress-line {
+  color: var(--green-bright);
+  font-weight: bold;
+  letter-spacing: 0.5px;
+}
+
+.countdown-line {
+  font-size: clamp(14px, 3vw, 18px);
+  font-weight: bold;
+  color: var(--amber-warn);
+  text-shadow: 0 0 10px rgba(212, 255, 98, 0.8);
+  padding: 2px 0;
+}
+
+/* Blinking Terminal Cursor */
+.cursor {
+  display: inline-block;
+  width: 8px;
+  height: 1.05em;
+  background: var(--green-bright);
+  box-shadow: 0 0 6px var(--green-bright);
+  vertical-align: -2px;
+  margin-left: 2px;
+  animation: blink 0.75s steps(2, start) infinite;
+}
+
+@keyframes blink {
+  to { visibility: hidden; }
+}
+
+/* Controls Footer */
+.controls {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 14px;
+  border-top: 1px solid var(--green-dim);
+  background: #030803;
+}
+
+.btn-group {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+button {
+  background: #001800;
+  color: #6dff59;
+  border: 1px solid var(--green-bright);
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: bold;
+  letter-spacing: 0.7px;
+  cursor: pointer;
+  transition: background 0.15s, box-shadow 0.15s, color 0.15s;
+}
+
+button:hover:not(:disabled) {
+  background: #0a3608;
+  box-shadow: 0 0 10px rgba(57, 255, 20, 0.35);
+}
+
+button:active:not(:disabled) {
+  background: #145c10;
+  transform: translateY(1px);
+}
+
+button:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  border-color: var(--green-dim);
+}
+
+button.primary-btn {
+  background: #062b05;
+  box-shadow: 0 0 8px rgba(57, 255, 20, 0.25);
+}
+
+button.sound-on {
+  background: #0b3b09;
+  color: #ffffff;
+  border-color: #8aff7b;
+  box-shadow: 0 0 10px rgba(57, 255, 20, 0.45);
+}
+
+/* Final Dramatic Reveal Screen */
+#final {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(circle at center, #041404 0%, #000000 85%);
+  z-index: 40;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px;
+  flex-direction: column;
+  animation: fadeInReveal 0.45s ease-out forwards;
+}
+
+@keyframes fadeInReveal {
+  from { opacity: 0; transform: scale(1.03); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.final-frame {
+  border: 1px solid var(--green-dim);
+  background: rgba(2, 10, 2, 0.88);
+  padding: clamp(20px, 4vw, 40px);
+  max-width: 680px;
+  width: 100%;
+  box-shadow: 0 0 40px rgba(57, 255, 20, 0.15), inset 0 0 20px rgba(57, 255, 20, 0.08);
+}
+
+#final .tag-top {
+  font-size: 12px;
+  color: #8aff7b;
+  letter-spacing: 2px;
+  margin-bottom: 12px;
+}
+
+#final h1 {
+  font-size: clamp(30px, 7.5vw, 66px);
+  line-height: 1.1;
+  margin: 10px 0 16px;
+  color: var(--green-bright);
+  text-shadow: 
+    0 0 8px #39ff14,
+    0 0 22px #16a500,
+    0 0 45px rgba(57, 255, 20, 0.65);
+  letter-spacing: 3px;
+  animation: textGlitchGlow 2.4s infinite alternate;
+}
+
+@keyframes textGlitchGlow {
+  0%, 92%, 100% {
+    text-shadow: 0 0 8px #39ff14, 0 0 22px #16a500, 0 0 45px rgba(57, 255, 20, 0.65);
+    transform: skewX(0deg);
+  }
+  94% {
+    text-shadow: -2px 0 #52ffea, 2px 0 #39ff14, 0 0 25px #16a500;
+    transform: skewX(-2deg);
+  }
+  96% {
+    text-shadow: 2px 0 #d4ff62, -2px 0 #39ff14, 0 0 25px #16a500;
+    transform: skewX(1.5deg);
+  }
+}
+
+#final .sub-status {
+  font-size: 13px;
+  color: var(--amber-warn);
+  letter-spacing: 1.5px;
+  margin-bottom: 22px;
+}
+
+#final .disclaimer {
+  margin: 0 auto;
+  border: 1px solid #2b8a22;
+  background: #031403;
+  padding: 14px 16px;
+  color: #d6ffd1;
+  font-size: clamp(12px, 2.4vw, 13.5px);
+  max-width: 540px;
+  line-height: 1.6;
+  text-align: left;
+}
+
+#final .disclaimer strong {
+  color: var(--green-bright);
+  display: block;
+  margin-bottom: 4px;
+  letter-spacing: 0.8px;
+}
+
+.final-actions {
+  margin-top: 24px;
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 600px) {
+  body {
+    padding: env(safe-area-inset-top) 6px env(safe-area-inset-bottom);
+  }
+  header, .controls {
+    padding: 8px 10px;
+  }
+  .btn-group {
+    width: 100%;
+  }
+  button {
+    flex: 1 1 auto;
+    padding: 9px 8px;
+    font-size: 11px;
+    text-align: center;
+  }
+}
+</style>
+</head>
+<body>
+
+<div class="crt-scanlines" aria-hidden="true"></div>
+<div class="crt-vignette" aria-hidden="true"></div>
+
+<div id="screen">
+  <header>
+    <div class="header-left">
+      <span id="statusDot" class="status-dot paused"></span>
+      <span class="brand">VYROX_x.e // CYBER-TERMINAL</span>
+    </div>
+    <div class="header-right">
+      <span id="phaseBadge" class="pill">PHASE: STANDBY</span>
+      <span id="timerBadge" class="pill">ELAPSED: 00:00</span>
+      <span class="pill">SANDBOX • OFFLINE</span>
+    </div>
+  </header>
+
+  <div class="sub-bar">
+    <span>SESSION: VYROX-SIM-09X</span>
+    <span>ENV: LOCAL BROWSER SANDBOX (NO NETWORK I/O)</span>
+  </div>
+
+  <div id="console" aria-live="polite"></div>
+
+  <div class="controls">
+    <div class="btn-group">
+      <button id="startBtn" class="primary-btn">[ START SIMULATION ]</button>
+      <button id="skipBtn" disabled>[ SKIP TO REVEAL ]</button>
+      <button id="restartBtn">[ RESTART ]</button>
+    </div>
+    <div class="btn-group">
+      <button id="soundBtn">[ SOUND: OFF ]</button>
+      <button id="fsBtn">[ FULLSCREEN ]</button>
+    </div>
+  </div>
+</div>
+
+<div id="final" role="dialog" aria-modal="true" aria-labelledby="finalTitle">
+  <div class="final-frame">
+    <div class="tag-top">// VYROX_x.e // VISUAL SEQUENCE TERMINATED //</div>
+    <h1 id="finalTitle">HACKED BY<br>VYROX_x.e</h1>
+    <div class="sub-status">[ SIMULATION PAYLOAD RENDERED — 100% COMPLETE ]</div>
+    <div class="disclaimer">
+      <strong>NOTICE — VISUAL SIMULATION ONLY</strong>
+      This presentation was an offline, browser-based visual demonstration. No real device, user account, external network, camera, microphone, or personal files were accessed, scanned, transmitted, or modified.
+    </div>
+    <div class="final-actions">
+      <button id="againBtn" class="primary-btn">[ RESTART SIMULATION ]</button>
+      <button id="finalFsBtn">[ TOGGLE FULLSCREEN ]</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // DOM Elements
+  const consoleEl = document.getElementById('console');
+  const finalScreen = document.getElementById('final');
+  const statusDot = document.getElementById('statusDot');
+  const phaseBadge = document.getElementById('phaseBadge');
+  const timerBadge = document.getElementById('timerBadge');
+
+  const startBtn = document.getElementById('startBtn');
+  const skipBtn = document.getElementById('skipBtn');
+  const restartBtn = document.getElementById('restartBtn');
+  const soundBtn = document.getElementById('soundBtn');
+  const fsBtn = document.getElementById('fsBtn');
+  const againBtn = document.getElementById('againBtn');
+  const finalFsBtn = document.getElementById('finalFsBtn');
+
+  // Simulation State
+  let isRunning = false;
+  let isFinished = false;
+  let runToken = 0; // Incremented on restart/skip to cancel stale async loops
+  let activeTimers = [];
+  let elapsedInterval = null;
+  let startTimeMs = 0;
+  let cursorEl = null;
+
+  // Web Audio Synthesizer (OFF by default, zero external audio assets)
+  let soundEnabled = false;
+  let audioCtx = null;
+
+  function initAudio() {
+    if (!audioCtx) {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (AudioContextClass) {
+        audioCtx = new AudioContextClass();
+      }
+    }
+    if (audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+  }
+
+  function playKeystrokeSound() {
+    if (!soundEnabled || !audioCtx) return;
+    try {
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'square';
+      // Subtle randomized mechanical key pitch
+      osc.frequency.setValueAtTime(520 + Math.random() * 240, now);
+      osc.frequency.exponentialRampToValueAtTime(140, now + 0.022);
+
+      gain.gain.setValueAtTime(0.018, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.022);
+
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.024);
+    } catch (_) {}
+  }
+
+  function playNotifySound(type = 'beep') {
+    if (!soundEnabled || !audioCtx) return;
+    try {
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+
+      if (type === 'warn') {
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(440, now);
+        osc.frequency.setValueAtTime(370, now + 0.07);
+        gain.gain.setValueAtTime(0.04, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.17);
+      } else if (type === 'tick') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, now);
+        gain.gain.setValueAtTime(0.045, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.09);
+      } else {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(660, now);
+        osc.frequency.setValueAtTime(990, now + 0.05);
+        gain.gain.setValueAtTime(0.032, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.13);
+      }
+    } catch (_) {}
+  }
+
+  function playCompletionSound() {
+    if (!soundEnabled || !audioCtx) return;
+    try {
+      const notes = [330, 440, 554.37, 659.25, 880];
+      notes.forEach((freq, idx) => {
+        const now = audioCtx.currentTime + idx * 0.075;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(0.055, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.35);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.36);
+      });
+    } catch (_) {}
+  }
+
+  // Timer & Async Helpers
+  function registerTimeout(fn, delay) {
+    const id = setTimeout(() => {
+      activeTimers = activeTimers.filter(t => t !== id);
+      fn();
+    }, delay);
+    activeTimers.push(id);
+    return id;
+  }
+
+  function clearAllTimers() {
+    activeTimers.forEach(clearTimeout);
+    activeTimers = [];
+    if (elapsedInterval) {
+      clearInterval(elapsedInterval);
+      elapsedInterval = null;
+    }
+  }
+
+  function wait(ms, token) {
+    return new Promise(resolve => {
+      registerTimeout(() => {
+        resolve(token === runToken);
+      }, ms);
+    });
+  }
+
+  function formatTime(ms) {
+    const totalSec = Math.floor(ms / 1000);
+    const mins = String(Math.floor(totalSec / 60)).padStart(2, '0');
+    const secs = String(totalSec % 60).padStart(2, '0');
+    return `${mins}:${secs}`;
+  }
+
+  function startElapsedClock() {
+    startTimeMs = Date.now();
+    timerBadge.textContent = 'ELAPSED: 00:00';
+    elapsedInterval = setInterval(() => {
+      if (!isRunning) return;
+      timerBadge.textContent = `ELAPSED: ${formatTime(Date.now() - startTimeMs)}`;
+    }, 250);
+  }
+
+  // Console Rendering Helpers
+  function ensureCursor() {
+    if (!cursorEl) {
+      cursorEl = document.createElement('span');
+      cursorEl.className = 'cursor';
+    }
+    return cursorEl;
+  }
+
+  function scrollToBottom() {
+    consoleEl.scrollTop = consoleEl.scrollHeight;
+  }
+
+  function appendInstantLine(text, cls = '') {
+    const div = document.createElement('div');
+    div.className = 'line ' + cls;
+    div.textContent = text;
+    consoleEl.appendChild(div);
+    div.appendChild(ensureCursor());
+    scrollToBottom();
+    return div;
+  }
+
+  async function typeLine(text, opts = {}, token) {
+    if (token !== runToken) return false;
+    const {
+      cls = '',
+      charDelay = 24,
+      pauseAfter = 180,
+      sound = null
+    } = opts;
+
+    if (sound) playNotifySound(sound);
+
+    const div = document.createElement('div');
+    div.className = 'line ' + cls;
+    const textNode = document.createTextNode('');
+    div.appendChild(textNode);
+    div.appendChild(ensureCursor());
+    consoleEl.appendChild(div);
+    scrollToBottom();
+
+    for (let i = 0; i < text.length; i++) {
+      if (token !== runToken) return false;
+      textNode.nodeValue += text[i];
+      if (text[i] !== ' ' && i % 2 === 0) {
+        playKeystrokeSound();
+      }
+      scrollToBottom();
+      const jitter = charDelay * (0.65 + Math.random() * 0.7);
+      const ok = await wait(jitter, token);
+      if (!ok) return false;
+    }
+
+    if (pauseAfter > 0) {
+      const ok = await wait(pauseAfter, token);
+      if (!ok) return false;
+    }
+    return true;
+  }
+
+  async function animateProgressBar(label, durationMs, token, cls = 'progress-line') {
+    if (token !== runToken) return false;
+    const div = document.createElement('div');
+    div.className = 'line ' + cls;
+    const textNode = document.createTextNode('');
+    div.appendChild(textNode);
+    div.appendChild(ensureCursor());
+    consoleEl.appendChild(div);
+    scrollToBottom();
+
+    const totalBlocks = 28;
+    const steps = 28;
+    const stepDelay = Math.max(40, Math.floor(durationMs / steps));
+
+    for (let s = 0; s <= steps; s++) {
+      if (token !== runToken) return false;
+      const pct = Math.round((s / steps) * 100);
+      const filled = Math.round((s / steps) * totalBlocks);
+      const bar = '█'.repeat(filled) + '░'.repeat(totalBlocks - filled);
+      textNode.nodeValue = `${label} [${bar}] ${String(pct).padStart(3, ' ')}%`;
+      if (s % 4 === 0) playKeystrokeSound();
+      scrollToBottom();
+      const ok = await wait(stepDelay, token);
+      if (!ok) return false;
+    }
+
+    playNotifySound('beep');
+    return await wait(220, token);
+  }
+
+  // Scripted 75-Second Cinematic Sequence
+  const ASCII_BANNER = [
+    "██╗   ██╗██╗   ██╗██████╗  ██████╗ ██╗  ██╗    ██╗  ██╗   ███████╗",
+    "██║   ██║╚██╗ ██╔╝██╔══██╗██╔═══██╗╚██╗██╔╝    ╚██╗██╔╝   ██╔════╝",
+    "██║   ██║ ╚████╔╝ ██████╔╝██║   ██║ ╚███╔╝      ╚███╔╝    █████╗  ",
+    "╚██╗ ██╔╝  ╚██╔╝  ██╔══██╗██║   ██║ ██╔██╗      ██╔██╗    ██╔══╝  ",
+    " ╚████╔╝    ██║   ██║  ██║╚██████╔╝██╔╝ ██╗    ██╔╝ ██╗██╗███████╗",
+    "  ╚═══╝     ╚═╝   ╚═╝  ╚═╝ ╚═════╝ ╚═╝  ╚═╝    ╚═╝  ╚═╝╚═╝╚══════╝"
+  ];
+
+  // Sequence steps carefully paced to run ~72-78 seconds
+  const SIMULATION_SCRIPT = [
+    // PHASE 1: INITIALIZATION (~12s)
+    { phase: '01 // BOOT & INIT', type: 'cmd', text: 'C:\VYROX> vyrox_kernel.exe --init --visual-shell --sandbox', delay: 28, pause: 350 },
+    { type: 'ascii', lines: ASCII_BANNER, pause: 450 },
+    { type: 'line', text: 'VYROX_x.e CYBER-TERMINAL ENGINE [Build 2026.12-SIM]', cls: 'bold', delay: 20, pause: 200 },
+    { type: 'line', text: '(c) VYROX_x.e Interactive Systems. Local sandbox mode active.', cls: 'muted', delay: 18, pause: 300 },
+    { type: 'line', text: '[ INIT ] Allocating virtual frame buffer (1024x768 phosphor green)...', delay: 22, pause: 260 },
+    { type: 'line', text: '[  OK  ] CRT scanline shader & telemetry HUD mounted', cls: 'accent', delay: 20, pause: 240, sound: 'beep' },
+    { type: 'progress', label: 'BOOTING CORE MODULES ', duration: 3200 },
+
+    // PHASE 2: SYSTEM DIAGNOSTICS (~13s)
+    { phase: '02 // DIAGNOSTICS', type: 'cmd', text: 'C:\VYROX> diag_suite --run-hardware-probe --virtual', delay: 26, pause: 350 },
+    { type: 'line', text: '[ DIAG ] Inspecting virtualized compute topology...', delay: 22, pause: 260 },
+    { type: 'line', text: '  > CPU_CLUSTER_01 : VYROX-Q9 Neural Core @ 4.80 GHz [SIMULATED]', cls: 'muted', delay: 18, pause: 180 },
+    { type: 'line', text: '  > MEMORY_BUS_A0  : 65536 MB ECC Quantum Buffer ...... [  OK  ]', cls: 'muted', delay: 18, pause: 180 },
+    { type: 'line', text: '  > ENTROPY_POOL   : 4096-bit PRNG seed verified ...... [  OK  ]', cls: 'muted', delay: 18, pause: 180 },
+    { type: 'line', text: '  > DISPLAY_DRIVER : Phosphor-Matrix Renderer v4.2 .... [ACTIVE]', cls: 'muted', delay: 18, pause: 280 },
+    { type: 'progress', label: 'VERIFYING INTEGRITY  ', duration: 3400 },
+    { type: 'line', text: '[  OK  ] All virtual diagnostic subsystems nominal.', cls: 'accent', delay: 20, pause: 350, sound: 'beep' },
+
+    // PHASE 3: ENVIRONMENT CHECKS (~11s)
+    { phase: '03 // ENV SANDBOX', type: 'cmd', text: 'C:\VYROX> env_guard --audit-isolation --no-egress', delay: 26, pause: 350 },
+    { type: 'line', text: '[ AUDIT ] Checking runtime execution boundaries...', delay: 22, pause: 250 },
+    { type: 'line', text: '[  OK  ] Browser DOM sandbox containment: ENFORCED', delay: 20, pause: 220 },
+    { type: 'line', text: '[ INFO ] Outbound socket interfaces: DISABLED (0 packets sent)', cls: 'warn', delay: 20, pause: 240, sound: 'warn' },
+    { type: 'line', text: '[ INFO ] Local filesystem write permissions: LOCKED / READ-NONE', cls: 'warn', delay: 20, pause: 240 },
+    { type: 'line', text: '[  OK  ] Safe visual simulation perimeter confirmed.', cls: 'accent', delay: 20, pause: 380, sound: 'beep' },
+
+    // PHASE 4: SIMULATED SCANNING SEQUENCE (~16s)
+    { phase: '04 // DEEP SCAN', type: 'cmd', text: 'C:\VYROX> net_mapper --simulate-topology --nodes=6 --verbose', delay: 26, pause: 350 },
+    { type: 'line', text: '[ SCAN ] Generating synthetic node matrix for visual telemetry...', delay: 22, pause: 300 },
+    { type: 'line', text: '  [NODE 01] 10.240.0.14  :: GATEWAY-ALPHA ..... LATENCY 0.4ms [SIMULATED]', delay: 17, pause: 220 },
+    { type: 'line', text: '  [NODE 02] 10.240.0.29  :: CIPHER-VAULT-01 ... LATENCY 0.9ms [SIMULATED]', delay: 17, pause: 220 },
+    { type: 'line', text: '  [NODE 03] 10.240.1.08  :: PROXY-RELAY-X ..... LATENCY 1.2ms [SIMULATED]', delay: 17, pause: 220 },
+    { type: 'line', text: '  [NODE 04] 10.240.1.77  :: KERNEL-MIRROR ..... LATENCY 1.5ms [SIMULATED]', delay: 17, pause: 220 },
+    { type: 'line', text: '  [NODE 05] 10.240.2.19  :: GHOST-SUBNET-9 .... LATENCY 2.1ms [SIMULATED]', delay: 17, pause: 220 },
+    { type: 'line', text: '  [NODE 06] 10.240.9.99  :: VYROX-CORE-HOST ... LATENCY 0.1ms [SIMULATED]', cls: 'accent', delay: 17, pause: 300 },
+    { type: 'progress', label: 'MAPPING VIRTUAL MESH ', duration: 4200 },
+
+    // PHASE 5: FICTIONAL LOG GENERATION (~12s)
+    { phase: '05 // TRACE LOGS', type: 'cmd', text: 'C:\VYROX> trace_stream --inject-synthetic-events --stream', delay: 26, pause: 300 },
+    { type: 'line', text: '[00:49.12] TRACE_ID#8841 -> Handshake token synthesized: 0x9F4A...E21C', cls: 'muted', delay: 16, pause: 180 },
+    { type: 'line', text: '[00:50.44] TRACE_ID#8842 -> Virtual firewall rule #12 bypassed [DEMO]', cls: 'muted', delay: 16, pause: 180 },
+    { type: 'line', text: '[00:51.89] TRACE_ID#8843 -> Decryption block 0x0040..0x08FF aligned', cls: 'muted', delay: 16, pause: 180 },
+    { type: 'line', text: '[00:53.10] TRACE_ID#8844 -> Synthetic payload staging complete (2048 KB)', cls: 'warn', delay: 18, pause: 240, sound: 'warn' },
+    { type: 'progress', label: 'DECODING HEX STREAM  ', duration: 3400 },
+
+    // PHASE 6: STATUS REPORTS (~7s)
+    { phase: '06 // STATUS REPORT', type: 'cmd', text: 'C:\VYROX> summary_report --format=hud', delay: 25, pause: 280 },
+    { type: 'line', text: '============================================================', cls: 'muted', delay: 8, pause: 100 },
+    { type: 'line', text: ' VYROX_x.e SIMULATION STATUS : READY FOR FINAL OVERRIDE', cls: 'bold accent', delay: 18, pause: 160 },
+    { type: 'line', text: ' VIRTUAL NODES SYNCHRONIZED  : 6 / 6 (100%)', delay: 18, pause: 160 },
+    { type: 'line', text: ' REAL SYSTEM IMPACT          : ZERO (SANDBOXED DEMO)', cls: 'warn', delay: 18, pause: 160 },
+    { type: 'line', text: '============================================================', cls: 'muted', delay: 8, pause: 320 },
+
+    // PHASE 7: DRAMATIC FINAL COUNTDOWN (~7s)
+    { phase: '07 // COUNTDOWN', type: 'cmd', text: 'C:\VYROX> execute_final_reveal.exe --countdown=5', delay: 26, pause: 350, sound: 'warn' },
+    { type: 'line', text: '[ ALERT ] Initiating final visual sequence in:', cls: 'danger', delay: 22, pause: 400, sound: 'warn' },
+    { type: 'countdown', text: '>>> T-MINUS 05 SECONDS ... LOCKING VISUAL OVERLAY', pause: 950 },
+    { type: 'countdown', text: '>>> T-MINUS 04 SECONDS ... COMPILING BANNER MATRIX', pause: 950 },
+    { type: 'countdown', text: '>>> T-MINUS 03 SECONDS ... AMPLIFYING PHOSPHOR GLOW', pause: 950 },
+    { type: 'countdown', text: '>>> T-MINUS 02 SECONDS ... PREPARING FINAL FRAME', pause: 950 },
+    { type: 'countdown', text: '>>> T-MINUS 01 SECOND  ... EXECUTING REVEAL', pause: 950 },
+    { type: 'line', text: '[ COMPLETE ] Launching VYROX_x.e reveal screen...', cls: 'accent bold', delay: 20, pause: 450 }
+  ];
+
+  function renderIdleStandby() {
+    clearAllTimers();
+    runToken++;
+    isRunning = false;
+    isFinished = false;
+    finalScreen.style.display = 'none';
+    consoleEl.innerHTML = '';
+
+    statusDot.classList.add('paused');
+    phaseBadge.textContent = 'PHASE: STANDBY';
+    timerBadge.textContent = 'ELAPSED: 00:00';
+
+    startBtn.disabled = false;
+    startBtn.textContent = '[ START SIMULATION ]';
+    skipBtn.disabled = true;
+
+    appendInstantLine('VYROX_x.e CYBER-TERMINAL SIMULATOR [Version 2.4]');
+    appendInstantLine('(c) VYROX_x.e. Offline sandbox visual demonstration.', 'muted');
+    appendInstantLine('');
+    appendInstantLine('[ READY ] Press [ START SIMULATION ] to begin the 75-second cyber-terminal sequence.', 'accent');
+    appendInstantLine('[ INFO  ] Optional synthesized audio is currently ' + (soundEnabled ? 'ENABLED.' : 'OFF (click SOUND to enable).'), 'muted');
+    appendInstantLine('');
+    appendInstantLine('C:\VYROX> _');
+  }
+
+  function triggerFinalReveal() {
+    clearAllTimers();
+    runToken++;
+    isRunning = false;
+    isFinished = true;
+
+    statusDot.classList.remove('paused');
+    phaseBadge.textContent = 'PHASE: COMPLETE';
+    startBtn.disabled = true;
+    skipBtn.disabled = true;
+
+    playCompletionSound();
+    finalScreen.style.display = 'flex';
+  }
+
+  async function startSimulation() {
+    clearAllTimers();
+    const myToken = ++runToken;
+    isRunning = true;
+    isFinished = false;
+
+    if (soundEnabled) initAudio();
+
+    finalScreen.style.display = 'none';
+    consoleEl.innerHTML = '';
+
+    statusDot.classList.remove('paused');
+    phaseBadge.textContent = 'PHASE: 01 // INIT';
+    startBtn.disabled = true;
+    startBtn.textContent = '[ RUNNING... ]';
+    skipBtn.disabled = false;
+
+    startElapsedClock();
+
+    for (const step of SIMULATION_SCRIPT) {
+      if (myToken !== runToken) return;
+
+      if (step.phase) {
+        phaseBadge.textContent = `PHASE: ${step.phase}`;
+      }
+
+      if (step.type === 'cmd') {
+        appendInstantLine('');
+        const ok = await typeLine(step.text, {
+          cls: 'bold',
+          charDelay: step.delay || 25,
+          pauseAfter: step.pause || 300,
+          sound: step.sound || null
+        }, myToken);
+        if (!ok) return;
+      } else if (step.type === 'ascii') {
+        const pre = document.createElement('pre');
+        pre.className = 'ascii-art';
+        consoleEl.appendChild(pre);
+        for (const artLine of step.lines) {
+          if (myToken !== runToken) return;
+          pre.textContent += artLine + '
+';
+          playKeystrokeSound();
+          scrollToBottom();
+          const ok = await wait(65, myToken);
+          if (!ok) return;
+        }
+        const ok = await wait(step.pause || 350, myToken);
+        if (!ok) return;
+      } else if (step.type === 'line') {
+        const ok = await typeLine(step.text, {
+          cls: step.cls || '',
+          charDelay: step.delay || 20,
+          pauseAfter: step.pause || 200,
+          sound: step.sound || null
+        }, myToken);
+        if (!ok) return;
+      } else if (step.type === 'progress') {
+        const ok = await animateProgressBar(step.label, step.duration || 3000, myToken);
+        if (!ok) return;
+      } else if (step.type === 'countdown') {
+        playNotifySound('tick');
+        appendInstantLine(step.text, 'countdown-line');
+        const ok = await wait(step.pause || 950, myToken);
+        if (!ok) return;
+      }
+    }
+
+    if (myToken === runToken) {
+      triggerFinalReveal();
+    }
+  }
+
+  // Sound Toggle Handler
+  function toggleSound() {
+    soundEnabled = !soundEnabled;
+    if (soundEnabled) {
+      initAudio();
+      playNotifySound('beep');
+      soundBtn.textContent = '[ SOUND: ON ]';
+      soundBtn.classList.add('sound-on');
+    } else {
+      soundBtn.textContent = '[ SOUND: OFF ]';
+      soundBtn.classList.remove('sound-on');
+    }
+  }
+
+  // Fullscreen Toggle Handler (User-initiated, cross-browser safe)
+  async function toggleFullscreen() {
+    const docEl = document.documentElement;
+    const isFs = document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement;
+    try {
+      if (!isFs) {
+        if (docEl.requestFullscreen) {
+          await docEl.requestFullscreen();
+        } else if (docEl.webkitRequestFullscreen) {
+          await docEl.webkitRequestFullscreen();
+        } else if (docEl.msRequestFullscreen) {
+          await docEl.msRequestFullscreen();
+        } else {
+          alert('Fullscreen mode is not supported by this browser.');
+        }
+      } else {
+        if (document.exitFullscreen) {
+          await document.exitFullscreen();
+        } else if (document.webkitExitFullscreen) {
+          await document.webkitExitFullscreen();
+        } else if (document.msExitFullscreen) {
+          await document.msExitFullscreen();
+        }
+      }
+    } catch (_) {
+      alert('Fullscreen was blocked or is unavailable in this browser. You can enable fullscreen from your browser menu.');
+    }
+  }
+
+  function updateFullscreenLabel() {
+    const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement);
+    fsBtn.textContent = isFs ? '[ EXIT FULLSCREEN ]' : '[ FULLSCREEN ]';
+  }
+
+  // Event Listeners
+  startBtn.addEventListener('click', startSimulation);
+  skipBtn.addEventListener('click', triggerFinalReveal);
+  restartBtn.addEventListener('click', startSimulation);
+  againBtn.addEventListener('click', startSimulation);
+  soundBtn.addEventListener('click', toggleSound);
+  fsBtn.addEventListener('click', toggleFullscreen);
+  finalFsBtn.addEventListener('click', toggleFullscreen);
+
+  document.addEventListener('fullscreenchange', updateFullscreenLabel);
+  document.addEventListener('webkitfullscreenchange', updateFullscreenLabel);
+
+  // Initialize cleanly into standby mode so user controls start & audio
+  renderIdleStandby();
+})();
+</script>
+</body>
+</html>
